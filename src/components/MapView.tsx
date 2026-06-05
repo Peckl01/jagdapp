@@ -3,370 +3,403 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { db, Position } from '@/lib/db';
-import { v4 as uuidv4 } from 'uuid';
+import { db } from '@/lib/db';
 
-const ICONS = [
-  {
-    id: 'hochsitz',
-    label: 'Hochsitz',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-35 -5 70 120" width="36" height="44">
-      <rect x="-28" y="0" width="56" height="6" rx="2" fill="#2d5a1b"/>
-      <rect x="-24" y="6" width="48" height="38" rx="2" fill="none" stroke="#2d5a1b" stroke-width="3"/>
-      <line x1="-8" y1="44" x2="-14" y2="110" stroke="#2d5a1b" stroke-width="4" stroke-linecap="round"/>
-      <line x1="8" y1="44" x2="14" y2="110" stroke="#2d5a1b" stroke-width="4" stroke-linecap="round"/>
-      <line x1="-8" y1="44" x2="-20" y2="110" stroke="#2d5a1b" stroke-width="4" stroke-linecap="round"/>
-      <line x1="8" y1="44" x2="20" y2="110" stroke="#2d5a1b" stroke-width="4" stroke-linecap="round"/>
-      <line x1="-18" y1="75" x2="18" y2="75" stroke="#2d5a1b" stroke-width="3" stroke-linecap="round"/>
-      <line x1="10" y1="44" x2="10" y2="110" stroke="#2d5a1b" stroke-width="3" stroke-linecap="round"/>
-      <line x1="10" y1="58" x2="20" y2="58" stroke="#2d5a1b" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="10" y1="72" x2="20" y2="72" stroke="#2d5a1b" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="10" y1="86" x2="20" y2="86" stroke="#2d5a1b" stroke-width="2.5" stroke-linecap="round"/>
-    </svg>`,
-  },
-  {
-    id: 'bodensitz',
-    label: 'Bodensitz',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-35 -5 100 110" width="44" height="44">
-      <rect x="-10" y="0" width="18" height="75" rx="5" fill="#2d5a1b"/>
-      <ellipse cx="-1" cy="0" rx="18" ry="14" fill="#2d5a1b"/>
-      <circle cx="30" cy="38" r="10" fill="#1a3a0a"/>
-      <rect x="22" y="48" width="16" height="22" rx="4" fill="#1a3a0a"/>
-      <line x1="22" y1="56" x2="8" y2="52" stroke="#1a3a0a" stroke-width="4" stroke-linecap="round"/>
-      <line x1="8" y1="52" x2="-4" y2="50" stroke="#2d5a1b" stroke-width="3" stroke-linecap="round"/>
-      <line x1="26" y1="70" x2="22" y2="95" stroke="#1a3a0a" stroke-width="4" stroke-linecap="round"/>
-      <line x1="34" y1="70" x2="38" y2="95" stroke="#1a3a0a" stroke-width="4" stroke-linecap="round"/>
-    </svg>`,
-  },
-  {
-    id: 'bank',
-    label: 'Bank',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 15 110 90" width="44" height="40">
-      <rect x="-48" y="22" width="96" height="9" rx="3" fill="#5c3d1e"/>
-      <rect x="-48" y="52" width="96" height="10" rx="3" fill="#5c3d1e"/>
-      <rect x="-40" y="22" width="8" height="40" rx="2" fill="#3d2810"/>
-      <rect x="32" y="22" width="8" height="40" rx="2" fill="#3d2810"/>
-      <rect x="-44" y="62" width="8" height="38" rx="2" fill="#3d2810"/>
-      <rect x="36" y="62" width="8" height="38" rx="2" fill="#3d2810"/>
-      <rect x="-44" y="88" width="88" height="5" rx="2" fill="#5c3d1e" opacity="0.5"/>
-    </svg>`,
-  },
+const MAPTILER_KEY = 'FAn1oX2kzxVUDPJLPUvI';
+
+const LAYER_CONFIG = [
+  { id: 'jagdreviere', label: 'Jagdreviere',      color: '#e8000d', type: 'fill-outline', width: 2.5 },
+  { id: 'eigenjagd',   label: 'Eigenjagdreviere', color: '#c9a200', type: 'fill-outline', width: 1.5 },
+  { id: 'biotope',     label: 'Biotope',          color: '#39ff14', type: 'fill-outline', width: 1 },
+  { id: 'wanderwege',  label: 'Wanderwege',       color: '#b30000', type: 'line',         width: 1.5 },
 ];
 
-const STYLES = {
-  outdoor: `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`,
-  satellite: `https://api.maptiler.com/maps/satellite/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`,
+const SYMBOL_PATHS: Record<string, string> = {
+  Hochsitz: `<path d="M24 8 L20 20 L28 20 Z" fill="none" stroke="currentColor" stroke-width="2"/><line x1="24" y1="20" x2="24" y2="38" stroke="currentColor" stroke-width="2"/><line x1="18" y1="28" x2="30" y2="28" stroke="currentColor" stroke-width="2"/><line x1="20" y1="38" x2="28" y2="38" stroke="currentColor" stroke-width="2"/><line x1="20" y1="28" x2="18" y2="38" stroke="currentColor" stroke-width="2"/><line x1="28" y1="28" x2="30" y2="38" stroke="currentColor" stroke-width="2"/>`,
+  Bodensitz: `<circle cx="24" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M24 16 L24 28" stroke="currentColor" stroke-width="2"/><path d="M16 36 Q20 28 24 28 Q28 28 32 36" fill="none" stroke="currentColor" stroke-width="2"/><line x1="18" y1="22" x2="30" y2="22" stroke="currentColor" stroke-width="2"/>`,
+  Bank: `<rect x="14" y="22" width="20" height="3" rx="1" fill="currentColor"/><rect x="14" y="30" width="20" height="3" rx="1" fill="currentColor"/><line x1="16" y1="25" x2="16" y2="33" stroke="currentColor" stroke-width="2"/><line x1="32" y1="25" x2="32" y2="33" stroke="currentColor" stroke-width="2"/>`,
 };
+
+function haversineDistance(a: [number, number], b: [number, number]): number {
+  const R = 6371000;
+  const lat1 = a[1] * Math.PI / 180;
+  const lat2 = b[1] * Math.PI / 180;
+  const dLat = (b[1] - a[1]) * Math.PI / 180;
+  const dLng = (b[0] - a[0]) * Math.PI / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+
+function formatDist(m: number): string {
+  if (m < 1000) return `${Math.round(m)} m`;
+  return `${(m / 1000).toFixed(2)} km`;
+}
+
+async function loadGeoLayers(map: maplibregl.Map, visibleLayers: Record<string, boolean>) {
+  for (const layer of LAYER_CONFIG) {
+    try {
+      if (map.getSource(layer.id)) continue;
+      const res = await fetch(`/geodaten/${layer.id}.json`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      map.addSource(layer.id, { type: 'geojson', data });
+      const vis = visibleLayers[layer.id] ? 'visible' : 'none';
+      if (layer.type === 'line') {
+        map.addLayer({ id: layer.id, type: 'line', source: layer.id, layout: { visibility: vis }, paint: { 'line-color': layer.color, 'line-width': layer.width ?? 2 } });
+      } else {
+        map.addLayer({ id: `${layer.id}-outline`, type: 'line', source: layer.id, layout: { visibility: vis }, paint: { 'line-color': layer.color, 'line-width': layer.width ?? 2 } });
+      }
+    } catch (e) {
+      console.warn(`Layer ${layer.id} konnte nicht geladen werden`, e);
+    }
+  }
+}
 
 export default function MapView() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<Map<string, { marker: maplibregl.Marker; popup: maplibregl.Popup }>>(new Map());
-  const [mapStyle, setMapStyle] = useState<'outdoor' | 'satellite'>('outdoor');
-  const [addMode, setAddMode] = useState(false);
+  const markersRef = useRef<Record<number, maplibregl.Marker>>({});
+  const layerVisibleRef = useRef<Record<string, boolean>>(Object.fromEntries(LAYER_CONFIG.map(l => [l.id, false])));
+  const markersLoadedRef = useRef(false);
+
+  // Messtool
+  const measuringRef = useRef(false);
+  const measurePointsRef = useRef<[number, number][]>([]);
+  const measureMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const labelMarkersRef = useRef<maplibregl.Marker[]>([]);
+
+  const [isOutdoor, setIsOutdoor] = useState(false);
+  const [isMeasuring, setIsMeasuring] = useState(false);
+  const [showCrosshair, setShowCrosshair] = useState(false);
+  const [pendingCoords, setPendingCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [editPos, setEditPos] = useState<Position | null>(null);
-  const [center, setCenter] = useState<{ lng: number; lat: number } | null>(null);
-  const [formData, setFormData] = useState({ name: '', icon: 'hochsitz', notiz: '' });
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [formName, setFormName] = useState('');
+  const [formSymbol, setFormSymbol] = useState('Hochsitz');
+  const [formNotiz, setFormNotiz] = useState('');
+  const [layerPanelOpen, setLayerPanelOpen] = useState(false);
+  const [layerVisible, setLayerVisible] = useState<Record<string, boolean>>(
+    Object.fromEntries(LAYER_CONFIG.map(l => [l.id, false]))
+  );
 
   useEffect(() => {
-    if (map.current) return;
+    if (map.current || !mapContainer.current) return;
     map.current = new maplibregl.Map({
-      container: mapContainer.current!,
-      style: STYLES.outdoor,
+      container: mapContainer.current,
+      style: `https://api.maptiler.com/maps/satellite/style.json?key=${MAPTILER_KEY}`,
       center: [11.25, 46.5],
       zoom: 10,
     });
-    map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
-    map.current.addControl(
-      new maplibregl.GeolocateControl({ trackUserLocation: true }),
-      'top-right'
-    );
-    loadPositions();
-  }, []);
+    map.current.on('load', async () => {
+      // Messlinie Source
+      map.current!.addSource('measure-line', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      });
+      map.current!.addLayer({
+        id: 'measure-line',
+        type: 'line',
+        source: 'measure-line',
+        paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 2] }
+      });
 
-  function toggleStyle() {
-    const next = mapStyle === 'outdoor' ? 'satellite' : 'outdoor';
-    map.current?.setStyle(STYLES[next]);
-    setMapStyle(next);
-  }
-
-  function startAddMode() { setAddMode(true); }
-
-  function confirmAdd() {
-    if (!map.current) return;
-    const c = map.current.getCenter();
-    setCenter({ lng: c.lng, lat: c.lat });
-    setEditPos(null);
-    setFormData({ name: '', icon: 'hochsitz', notiz: '' });
-    setAddMode(false);
-    setShowForm(true);
-  }
-
-  function cancelAdd() { setAddMode(false); }
-
-  function openEdit(pos: Position) {
-    setEditPos(pos);
-    setFormData({ name: pos.name, icon: pos.symbol, notiz: pos.notiz || '' });
-    setCenter({ lng: pos.lng, lat: pos.lat });
-    setShowForm(true);
-    // Popup schließen
-    const entry = markersRef.current.get(pos.id!);
-    entry?.popup.remove();
-  }
-
-  async function loadPositions() {
-    const all = await db.positions.toArray();
-    all.forEach(pos => addMarker(pos));
-  }
-
-  function addMarker(pos: Position) {
-    if (!map.current) return;
-    const icon = ICONS.find(i => i.id === pos.symbol) || ICONS[0];
-
-    const el = document.createElement('div');
-    el.style.cssText = `
-      background: white;
-      border: 2px solid #2d5a1b;
-      border-radius: 10px;
-      width: 48px;
-      height: 48px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-      padding: 4px;
-    `;
-    el.innerHTML = icon.svg;
-
-    const popupNode = document.createElement('div');
-    popupNode.style.cssText = `font-family: sans-serif; padding: 4px 2px; min-width: 120px;`;
-    popupNode.innerHTML = `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-        <b style="font-size:15px;">${pos.name}</b>
-        <button id="edit-btn-${pos.id}" style="
-          background:#1a6bbf; color:white; border:none; border-radius:50%;
-          width:22px; height:22px; font-size:13px; font-weight:700;
-          cursor:pointer; display:flex; align-items:center; justify-content:center;
-          flex-shrink:0;
-        ">i</button>
-      </div>
-    `;
-
-    const popup = new maplibregl.Popup({ offset: 10, closeButton: true })
-      .setDOMContent(popupNode);
-
-    popup.on('open', () => {
-      setTimeout(() => {
-        const btn = document.getElementById(`edit-btn-${pos.id}`);
-        if (btn) btn.onclick = () => openEdit(pos);
-      }, 50);
+      await loadGeoLayers(map.current!, layerVisibleRef.current);
+      if (!markersLoadedRef.current) {
+        markersLoadedRef.current = true;
+        const positions = await db.positions.toArray();
+        positions.forEach(pos => addMarkerToMap(pos));
+      }
     });
 
-    const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+    map.current.on('click', (e) => {
+      if (!measuringRef.current) return;
+      const pt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+      measurePointsRef.current.push(pt);
+      updateMeasure();
+    });
+
+    map.current.on('mousemove', (e) => {
+      if (!measuringRef.current) return;
+      if (measurePointsRef.current.length === 0) return;
+      const pts = [...measurePointsRef.current, [e.lngLat.lng, e.lngLat.lat] as [number, number]];
+      drawMeasureLine(pts, false);
+    });
+  }, []);
+
+  function drawMeasureLine(pts: [number, number][], final: boolean) {
+    const m = map.current;
+    if (!m || !m.getSource('measure-line')) return;
+    (m.getSource('measure-line') as maplibregl.GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: pts.length > 1 ? [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: pts },
+        properties: {}
+      }] : []
+    });
+
+    if (final) {
+      // Label-Marker für jeden Abschnitt
+      labelMarkersRef.current.forEach(m => m.remove());
+      labelMarkersRef.current = [];
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const d = haversineDistance(pts[i - 1], pts[i]);
+        total += d;
+        const midLng = (pts[i - 1][0] + pts[i][0]) / 2;
+        const midLat = (pts[i - 1][1] + pts[i][1]) / 2;
+        const el = document.createElement('div');
+        el.style.cssText = `background:rgba(0,0,0,0.75);color:white;padding:3px 8px;border-radius:10px;font-size:12px;font-family:Inter,sans-serif;white-space:nowrap;pointer-events:none;`;
+        el.textContent = formatDist(d);
+        const lm = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([midLng, midLat])
+          .addTo(m!);
+        labelMarkersRef.current.push(lm);
+      }
+      // Gesamt-Label am Ende
+      if (pts.length > 2) {
+        const last = pts[pts.length - 1];
+        const el = document.createElement('div');
+        el.style.cssText = `background:#2d5a1b;color:white;padding:4px 10px;border-radius:10px;font-size:13px;font-weight:700;font-family:Inter,sans-serif;white-space:nowrap;pointer-events:none;`;
+        el.textContent = `Gesamt: ${formatDist(total)}`;
+        const lm = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat(last)
+          .addTo(m!);
+        labelMarkersRef.current.push(lm);
+      }
+    }
+  }
+
+  function updateMeasure() {
+    const pts = measurePointsRef.current;
+    drawMeasureLine(pts, true);
+
+    // Punkt-Marker
+    measureMarkersRef.current.forEach(m => m.remove());
+    measureMarkersRef.current = [];
+    pts.forEach(pt => {
+      const el = document.createElement('div');
+      el.style.cssText = `width:10px;height:10px;background:white;border:2px solid #333;border-radius:50%;cursor:pointer;`;
+      const m = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat(pt)
+        .addTo(map.current!);
+      measureMarkersRef.current.push(m);
+    });
+  }
+
+  function clearMeasure() {
+    measurePointsRef.current = [];
+    measureMarkersRef.current.forEach(m => m.remove());
+    measureMarkersRef.current = [];
+    labelMarkersRef.current.forEach(m => m.remove());
+    labelMarkersRef.current = [];
+    if (map.current?.getSource('measure-line')) {
+      (map.current.getSource('measure-line') as maplibregl.GeoJSONSource).setData(
+        { type: 'FeatureCollection', features: [] }
+      );
+    }
+  }
+
+  function toggleMeasure() {
+    const next = !isMeasuring;
+    setIsMeasuring(next);
+    measuringRef.current = next;
+    if (!next) clearMeasure();
+    if (map.current) {
+      map.current.getCanvas().style.cursor = next ? 'crosshair' : '';
+    }
+  }
+
+  useEffect(() => {
+    if (!map.current) return;
+    const style = isOutdoor
+      ? `https://api.maptiler.com/maps/outdoor-v2/style.json?key=${MAPTILER_KEY}`
+      : `https://api.maptiler.com/maps/satellite/style.json?key=${MAPTILER_KEY}`;
+    map.current.setStyle(style);
+    map.current.once('styledata', async () => {
+      if (!map.current!.getSource('measure-line')) {
+        map.current!.addSource('measure-line', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.current!.addLayer({ id: 'measure-line', type: 'line', source: 'measure-line', paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 2] } });
+      }
+      await loadGeoLayers(map.current!, layerVisibleRef.current);
+    });
+  }, [isOutdoor]);
+
+  useEffect(() => {
+    if (!map.current) return;
+    layerVisibleRef.current = layerVisible;
+    const m = map.current;
+    LAYER_CONFIG.forEach(layer => {
+      const vis = layerVisible[layer.id] ? 'visible' : 'none';
+      if (layer.type === 'line') {
+        if (m.getLayer(layer.id)) m.setLayoutProperty(layer.id, 'visibility', vis);
+      } else {
+        if (m.getLayer(`${layer.id}-outline`)) m.setLayoutProperty(`${layer.id}-outline`, 'visibility', vis);
+      }
+    });
+  }, [layerVisible]);
+
+  function addMarkerToMap(pos: { id?: number; name: string; symbol: string; lat: number; lng: number; notiz?: string }) {
+    const el = document.createElement('div');
+    el.style.cssText = `width:48px;height:48px;background:white;border:2px solid #2d5a1b;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.3);`;
+    el.innerHTML = `<svg viewBox="0 0 48 48" width="32" height="32" style="color:#2d5a1b">${SYMBOL_PATHS[pos.symbol] || SYMBOL_PATHS['Hochsitz']}</svg>`;
+    const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
       .setLngLat([pos.lng, pos.lat])
-      .setPopup(popup)
-      .addTo(map.current);
-
-    markersRef.current.set(pos.id!, { marker, popup });
+      .addTo(map.current!);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (measuringRef.current) return;
+      const popup = new maplibregl.Popup({ offset: 25, closeButton: false })
+        .setLngLat([pos.lng, pos.lat])
+        .setHTML(`<div style="font-family:Inter,sans-serif;padding:4px 2px"><strong>${pos.name}</strong><br/><button id="edit-btn-${pos.id}" style="margin-top:6px;background:#2563eb;color:white;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px;">ⓘ Bearbeiten</button></div>`)
+        .addTo(map.current!);
+      setTimeout(() => {
+        const btn = document.getElementById(`edit-btn-${pos.id}`);
+        if (btn) btn.addEventListener('click', () => {
+          popup.remove();
+          setEditingId(pos.id ?? null);
+          setFormName(pos.name);
+          setFormSymbol(pos.symbol);
+          setFormNotiz(pos.notiz ?? '');
+          setShowForm(true);
+        });
+      }, 100);
+    });
+    if (pos.id) markersRef.current[pos.id] = marker;
   }
 
-  function removeMarker(id: string) {
-    const entry = markersRef.current.get(id);
-    if (entry) {
-      entry.popup.remove();
-      entry.marker.remove();
-      markersRef.current.delete(id);
+  function handleConfirm() {
+    if (!map.current) return;
+    const center = map.current.getCenter();
+    setPendingCoords({ lat: center.lat, lng: center.lng });
+    setShowCrosshair(false);
+    setEditingId(null);
+    setFormName('');
+    setFormSymbol('Hochsitz');
+    setFormNotiz('');
+    setShowForm(true);
+  }
+
+  async function handleSave() {
+    if (!formName.trim()) return;
+    if (editingId !== null) {
+      await db.positions.update(editingId, { name: formName, symbol: formSymbol, notiz: formNotiz });
+      const marker = markersRef.current[editingId];
+      if (marker) { marker.remove(); delete markersRef.current[editingId]; }
+      const updated = await db.positions.get(editingId);
+      if (updated) addMarkerToMap(updated);
+    } else if (pendingCoords) {
+      const id = await db.positions.add({ name: formName, symbol: formSymbol, lat: pendingCoords.lat, lng: pendingCoords.lng, notiz: formNotiz, createdAt: new Date() });
+      addMarkerToMap({ id: Number(id), name: formName, symbol: formSymbol, lat: pendingCoords.lat, lng: pendingCoords.lng, notiz: formNotiz });
     }
+    setShowForm(false);
+    setPendingCoords(null);
   }
 
-  async function savePosition() {
-    if (!center || !formData.name) return;
-
-    if (editPos) {
-      // Bearbeiten
-      const updated: Position = {
-        ...editPos,
-        name: formData.name,
-        symbol: formData.icon,
-        notiz: formData.notiz,
-      };
-      await db.positions.put(updated);
-      removeMarker(editPos.id!);
-      addMarker(updated);
-    } else {
-      // Neu
-      const pos: Position = {
-        id: uuidv4(),
-        name: formData.name,
-        symbol: formData.icon,
-        lat: center.lat,
-        lng: center.lng,
-        notiz: formData.notiz,
-        createdAt: new Date(),
-      };
-      await db.positions.add(pos);
-      addMarker(pos);
-    }
-
+  async function handleDelete() {
+    if (editingId === null) return;
+    await db.positions.delete(editingId);
+    const marker = markersRef.current[editingId];
+    if (marker) { marker.remove(); delete markersRef.current[editingId]; }
     setShowForm(false);
-    setEditPos(null);
-    setFormData({ name: '', icon: 'hochsitz', notiz: '' });
+    setEditingId(null);
   }
 
-  async function deletePosition() {
-    if (!editPos) return;
-    await db.positions.delete(editPos.id!);
-    removeMarker(editPos.id!);
-    setShowForm(false);
-    setEditPos(null);
-    setFormData({ name: '', icon: 'hochsitz', notiz: '' });
+  function toggleLayer(id: string) {
+    setLayerVisible(prev => ({ ...prev, [id]: !prev[id] }));
   }
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <div ref={mapContainer} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+    <div style={{ position: 'relative', width: '100%', height: '100vh' }}>
+      <div ref={mapContainer} style={{ width: '100%', height: '100%' }} />
 
-      {addMode && (
-        <div style={{
-          position: 'absolute', top: '50%', left: '50%',
-          transform: 'translate(-50%, -50%)',
-          pointerEvents: 'none', zIndex: 10,
-        }}>
-          <div style={{ position: 'relative', width: '40px', height: '40px' }}>
-            <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: '2px', background: '#e63946', transform: 'translateY(-50%)' }} />
-            <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: '2px', background: '#e63946', transform: 'translateX(-50%)' }} />
-            <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: '8px', height: '8px', borderRadius: '50%', background: '#e63946' }} />
-          </div>
+      {showCrosshair && (
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', pointerEvents: 'none', zIndex: 10 }}>
+          <div style={{ width: 40, height: 2, background: 'red', position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)' }} />
+          <div style={{ width: 2, height: 40, background: 'red', position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)' }} />
         </div>
       )}
 
-      <div style={{ position: 'absolute', top: '16px', left: '16px', zIndex: 10, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {!addMode && !showForm && (
-          <button onClick={startAddMode} style={{
-            background: '#1a3a0a', color: 'white', border: 'none',
-            borderRadius: '8px', padding: '10px 16px', cursor: 'pointer',
-            fontWeight: '600', fontSize: '14px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-          }}>+ Markierung</button>
-        )}
-        {addMode && (
-          <>
-            <button onClick={confirmAdd} style={{
-              background: '#1a3a0a', color: 'white', border: 'none',
-              borderRadius: '8px', padding: '10px 16px', cursor: 'pointer',
-              fontWeight: '600', fontSize: '14px',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-            }}>✓ Hinzufügen</button>
-            <button onClick={cancelAdd} style={{
-              background: 'white', color: '#333', border: 'none',
-              borderRadius: '8px', padding: '10px 16px', cursor: 'pointer',
-              fontWeight: '600', fontSize: '14px',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-            }}>✕ Abbrechen</button>
-          </>
-        )}
-        <button onClick={toggleStyle} style={{
-          background: 'white', color: '#1a3a0a', border: 'none',
-          borderRadius: '8px', padding: '8px 14px', cursor: 'pointer',
-          fontWeight: '600', fontSize: '13px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-        }}>
-          {mapStyle === 'outdoor' ? '🛰 Satellit' : '🗺 Karte'}
+      {/* Oben links */}
+      <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', flexDirection: 'column', gap: 8, zIndex: 10 }}>
+        <button onClick={() => setIsOutdoor(p => !p)} style={{ background: 'white', border: '1px solid #ccc', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: 13, fontWeight: 600 }}>
+          {isOutdoor ? '🛰 Satellit' : '🗺 Outdoor'}
         </button>
+        {!isMeasuring && !showCrosshair && (
+          <button onClick={() => setShowCrosshair(true)} style={{ background: '#2d5a1b', color: 'white', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: 13, fontWeight: 600 }}>+ Markierung</button>
+        )}
+        {showCrosshair && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button onClick={handleConfirm} style={{ background: '#2d5a1b', color: 'white', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: 13, fontWeight: 600 }}>✓ Hinzufügen</button>
+            <button onClick={() => setShowCrosshair(false)} style={{ background: 'white', border: '1px solid #ccc', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: 13 }}>✕ Abbrechen</button>
+          </div>
+        )}
+        {isMeasuring && (
+          <div style={{ background: 'rgba(0,0,0,0.7)', color: 'white', borderRadius: 8, padding: '6px 12px', fontFamily: 'Inter,sans-serif', fontSize: 12 }}>
+            Klicken zum Messen<br/>
+            <span style={{ opacity: 0.7 }}>Punkte setzen</span>
+          </div>
+        )}
       </div>
 
-      {showForm && (
-        <div style={{
-          position: 'fixed', top: '50%', left: '50%',
-          transform: 'translate(-50%, -50%)',
-          background: 'white', borderRadius: '16px', padding: '24px',
-          width: '320px', zIndex: 9999,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
-          animation: 'popIn 0.2s ease',
-        }}>
-          <h2 style={{ color: '#1a3a0a', fontWeight: '700', fontSize: '18px', marginBottom: '16px' }}>
-            {editPos ? '✏️ Bearbeiten' : '📍 Position anlegen'}
-          </h2>
+      {/* Oben rechts */}
+      <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', flexDirection: 'column', gap: 8, zIndex: 10 }}>
+        <button onClick={() => map.current?.zoomIn()} style={{ background: 'white', border: '1px solid #ccc', borderRadius: 8, width: 36, height: 36, fontSize: 20, cursor: 'pointer', fontWeight: 700 }}>+</button>
+        <button onClick={() => map.current?.zoomOut()} style={{ background: 'white', border: '1px solid #ccc', borderRadius: 8, width: 36, height: 36, fontSize: 20, cursor: 'pointer', fontWeight: 700 }}>−</button>
+        <button onClick={() => navigator.geolocation.getCurrentPosition(p => map.current?.flyTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 14 }))} style={{ background: 'white', border: '1px solid #ccc', borderRadius: 8, width: 36, height: 36, fontSize: 18, cursor: 'pointer' }}>📍</button>
+        <button onClick={toggleMeasure} title="Distanz messen" style={{ background: isMeasuring ? '#e8000d' : 'white', color: isMeasuring ? 'white' : 'black', border: '1px solid #ccc', borderRadius: 8, width: 36, height: 36, fontSize: 16, cursor: 'pointer' }}>📏</button>
+        <button onClick={() => setLayerPanelOpen(p => !p)} style={{ background: layerPanelOpen ? '#2d5a1b' : 'white', color: layerPanelOpen ? 'white' : 'black', border: '1px solid #ccc', borderRadius: 8, width: 36, height: 36, fontSize: 18, cursor: 'pointer' }}>🗂</button>
+      </div>
 
-          <input
-            style={{
-              width: '100%', border: '1.5px solid #ddd', borderRadius: '8px',
-              padding: '10px 12px', marginBottom: '16px', fontSize: '14px',
-              boxSizing: 'border-box', outline: 'none',
-            }}
-            placeholder="Name *"
-            value={formData.name}
-            onChange={e => setFormData({ ...formData, name: e.target.value })}
-          />
-
-          <p style={{ fontSize: '13px', color: '#666', marginBottom: '8px', fontWeight: '600' }}>Typ</p>
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-            {ICONS.map(icon => (
-              <button
-                key={icon.id}
-                onClick={() => setFormData({ ...formData, icon: icon.id })}
-                style={{
-                  flex: 1, border: formData.icon === icon.id ? '2px solid #1a3a0a' : '1.5px solid #ddd',
-                  borderRadius: '10px', padding: '10px 4px', cursor: 'pointer',
-                  background: formData.icon === icon.id ? '#f0f7ec' : 'white',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px',
-                }}
-              >
-                <div dangerouslySetInnerHTML={{ __html: icon.svg }} />
-                <span style={{ fontSize: '11px', fontWeight: '600', color: '#333' }}>{icon.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <textarea
-            style={{
-              width: '100%', border: '1.5px solid #ddd', borderRadius: '8px',
-              padding: '10px 12px', marginBottom: '12px', fontSize: '14px',
-              boxSizing: 'border-box', outline: 'none', resize: 'none',
-            }}
-            placeholder="Notiz (optional)"
-            rows={3}
-            value={formData.notiz}
-            onChange={e => setFormData({ ...formData, notiz: e.target.value })}
-          />
-
-          {center && (
-            <p style={{ fontSize: '11px', color: '#999', marginBottom: '16px' }}>
-              📌 {center.lat.toFixed(5)}, {center.lng.toFixed(5)}
-            </p>
-          )}
-
-          <div style={{ display: 'flex', gap: '10px', marginBottom: editPos ? '10px' : '0' }}>
-            <button onClick={savePosition} style={{
-              flex: 1, background: '#1a3a0a', color: 'white', border: 'none',
-              borderRadius: '8px', padding: '12px', cursor: 'pointer',
-              fontWeight: '600', fontSize: '14px',
-            }}>Speichern</button>
-            <button onClick={() => { setShowForm(false); setEditPos(null); }} style={{
-              flex: 1, background: '#f0f0f0', border: 'none',
-              borderRadius: '8px', padding: '12px', cursor: 'pointer',
-              fontWeight: '600', fontSize: '14px', color: '#555',
-            }}>Abbrechen</button>
-          </div>
-
-          {editPos && (
-            <button onClick={deletePosition} style={{
-              width: '100%', background: '#e63946', color: 'white', border: 'none',
-              borderRadius: '8px', padding: '12px', cursor: 'pointer',
-              fontWeight: '600', fontSize: '14px', marginTop: '4px',
-            }}>🗑 Markierung löschen</button>
-          )}
+      {/* Layer Panel */}
+      {layerPanelOpen && (
+        <div style={{ position: 'absolute', top: 12, right: 56, background: 'white', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.15)', padding: '12px 16px', zIndex: 20, minWidth: 220, fontFamily: 'Inter,sans-serif' }}>
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10, color: '#1a3a0a' }}>Layer</div>
+          {LAYER_CONFIG.map(layer => (
+            <div key={layer.id} onClick={() => toggleLayer(layer.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}>
+              <div style={{ width: 16, height: 16, borderRadius: 4, background: layerVisible[layer.id] ? layer.color : '#ccc', flexShrink: 0 }} />
+              <span style={{ fontSize: 13, flex: 1, color: '#222' }}>{layer.label}</span>
+              <div style={{ width: 36, height: 20, borderRadius: 10, background: layerVisible[layer.id] ? '#2d5a1b' : '#ddd', position: 'relative', transition: 'background 0.2s' }}>
+                <div style={{ position: 'absolute', top: 2, left: layerVisible[layer.id] ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: 'white', transition: 'left 0.2s' }} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      <style>{`
-        @keyframes popIn {
-          from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
-          to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-        }
-      `}</style>
+      {/* Formular */}
+      {showForm && (
+        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 30 }}>
+          <div style={{ background: 'white', borderRadius: 16, padding: 24, width: 320, fontFamily: 'Inter,sans-serif', animation: 'popIn 0.2s ease' }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 700, color: '#1a3a0a' }}>{editingId ? 'Position bearbeiten' : 'Position anlegen'}</h2>
+            <label style={{ fontSize: 13, color: '#555' }}>Name *</label>
+            <input value={formName} onChange={e => setFormName(e.target.value)} placeholder="z.B. Hochsitz Weinberg" style={{ width: '100%', marginTop: 4, marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: '1px solid #ccc', fontSize: 14, boxSizing: 'border-box' }} />
+            <label style={{ fontSize: 13, color: '#555' }}>Typ</label>
+            <div style={{ display: 'flex', gap: 8, margin: '6px 0 12px' }}>
+              {['Hochsitz', 'Bodensitz', 'Bank'].map(s => (
+                <button key={s} onClick={() => setFormSymbol(s)} style={{ flex: 1, padding: '8px 4px', borderRadius: 8, border: `2px solid ${formSymbol === s ? '#2d5a1b' : '#ddd'}`, background: formSymbol === s ? '#eaf3de' : 'white', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: '#1a3a0a' }}>
+                  <svg viewBox="0 0 48 48" width="28" height="28" style={{ display: 'block', margin: '0 auto 2px', color: '#2d5a1b' }} dangerouslySetInnerHTML={{ __html: SYMBOL_PATHS[s] }} />
+                  {s}
+                </button>
+              ))}
+            </div>
+            <label style={{ fontSize: 13, color: '#555' }}>Notiz</label>
+            <textarea value={formNotiz} onChange={e => setFormNotiz(e.target.value)} rows={3} style={{ width: '100%', marginTop: 4, marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: '1px solid #ccc', fontSize: 14, resize: 'none', boxSizing: 'border-box' }} />
+            {pendingCoords && !editingId && (
+              <div style={{ fontSize: 12, color: '#888', marginBottom: 12 }}>📍 {pendingCoords.lat.toFixed(5)}, {pendingCoords.lng.toFixed(5)}</div>
+            )}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={handleSave} disabled={!formName.trim()} style={{ flex: 1, background: '#2d5a1b', color: 'white', border: 'none', borderRadius: 8, padding: '10px', cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>Speichern</button>
+              <button onClick={() => { setShowForm(false); setPendingCoords(null); }} style={{ flex: 1, background: '#f5f5f5', border: '1px solid #ddd', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14 }}>Abbrechen</button>
+            </div>
+            {editingId !== null && (
+              <button onClick={handleDelete} style={{ width: '100%', marginTop: 10, background: 'white', color: '#e74c3c', border: '1px solid #e74c3c', borderRadius: 8, padding: '8px', cursor: 'pointer', fontSize: 13 }}>🗑 Markierung löschen</button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <style>{`@keyframes popIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }`}</style>
     </div>
   );
 }
